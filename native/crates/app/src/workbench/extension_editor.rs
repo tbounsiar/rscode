@@ -221,8 +221,14 @@ impl Workbench {
         cx.notify();
     }
 
+    /// `sideByside` of `extension.open`, beside the main part's group: the modal editor closes first.
+    pub(super) fn activate_extension_side_group(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_modal_editor(window, cx);
+        self.activate_column(&json!(super::webview_panels::SIDE_GROUP), None);
+    }
+
     /// `extension.open` for an id not installed and not in a view: the gallery entry first.
-    pub(super) fn open_gallery_extension_editor(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_gallery_extension_editor(&mut self, id: String, side: bool, window: &mut Window, cx: &mut Context<Self>) {
         let stores = self.stores.clone();
         let fetch = cx.background_executor().spawn(async move {
             let info = exthost::stores::ExtensionInfo { id, uuid: None, version: None, pre_release: false };
@@ -239,6 +245,9 @@ impl Workbench {
                 let local = workbench.local_extensions();
                 let extension = Extension { local: None, gallery: Some(gallery.clone()), state: crate::extensions_model::ExtensionState::Uninstalled, enablement: crate::extension_enablement::EnablementState::EnabledGlobally, running: false, restart_required: false };
                 let extension = local.into_iter().find(|local| local.identifier().id.eq_ignore_ascii_case(&gallery.id)).map(|local| Extension { gallery: Some(gallery), ..local }).unwrap_or(extension);
+                if side {
+                    workbench.activate_extension_side_group(window, cx);
+                }
                 workbench.open_extension_editor(extension, false, window, cx);
             });
         })

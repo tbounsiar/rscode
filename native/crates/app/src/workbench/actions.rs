@@ -62,8 +62,8 @@ impl Workbench {
                 if !column_and_options[0].is_null() {
                     options["position"] = column_and_options[0].clone();
                 }
-                // editorGroupFinder.ts `handleModalEditorPart`: an editor opened in a group without preserveFocus closes the modal.
-                if options["position"].is_number() && options["preserveFocus"] != json!(true) && workbench.setting("workbench.editor.useModal") != json!("all") {
+                // editorGroupFinder.ts `handleModalEditorPart`: an editor opened in another group without preserveFocus closes the modal.
+                if options["position"].as_i64().is_some_and(|position| position != super::modal_editor_group::MODAL_GROUP_POSITION) && options["preserveFocus"] != json!(true) && workbench.setting("workbench.editor.useModal") != json!("all") {
                     workbench.close_modal_editor(window, cx);
                 }
                 let override_id = options["override"].as_str().map(str::to_owned);

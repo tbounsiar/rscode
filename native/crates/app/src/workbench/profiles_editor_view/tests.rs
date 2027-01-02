@@ -117,3 +117,49 @@ fn a_contents_row_opens_its_file_to_the_side(cx: &mut TestAppContext) {
         })
         .unwrap();
 }
+
+/// The Contents actions take the focus with Tab, Down goes to the next row's and Enter runs it.
+#[gpui::test]
+fn a_contents_action_runs_from_the_keyboard(cx: &mut TestAppContext) {
+    profiles_service("open-side-keys", cx);
+    let handle = cx.update(|cx| open_window(WindowRequest::default(), cx));
+    let keybindings = handle.read_with(cx, |workbench, _| workbench.user_data_profiles.state.as_ref().unwrap().current.keybindings_resource.clone()).unwrap();
+    std::fs::create_dir_all(keybindings.parent().unwrap()).unwrap();
+    std::fs::write(&keybindings, "[]").unwrap();
+    let mut cx = gpui::VisualTestContext::from_window(handle.into(), cx);
+    handle.update(&mut cx, |workbench, window, cx| drop(workbench.execute_command("workbench.profiles.actions.manageProfiles", Vec::new(), window, cx))).unwrap();
+    cx.run_until_parked();
+    cx.simulate_keystrokes("tab");
+    cx.run_until_parked();
+    let focused = handle.update(&mut cx, |workbench, window, _| (workbench.focused_action_bar(window), workbench.profiles_editor_focused(window))).unwrap();
+    assert_eq!(focused, (Some(super::CONTENTS_BAR), true));
+    cx.simulate_keystrokes("down enter");
+    cx.simulate_event(gpui::KeyUpEvent { keystroke: gpui::Keystroke::parse("enter").unwrap() });
+    cx.run_until_parked();
+    handle.read_with(&cx, |workbench, _| assert_eq!(workbench.editors.active_tab().expect("an open editor").document().path, keybindings)).unwrap();
+}
+
+/// editorGroupFinder.ts `handleGroupResult`: an open in `MODAL_GROUP` keeps the modal's editors.
+#[gpui::test]
+fn an_open_in_the_modal_group_keeps_its_editors(cx: &mut TestAppContext) {
+    profiles_service("open-modal", cx);
+    let handle = cx.update(|cx| open_window(WindowRequest::default(), cx));
+    let settings = handle.read_with(cx, |workbench, _| workbench.user_data_profiles.state.as_ref().unwrap().current.settings_resource.clone()).unwrap();
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    std::fs::write(&settings, "{}").unwrap();
+    let mut cx = gpui::VisualTestContext::from_window(handle.into(), cx);
+    handle
+        .update(&mut cx, |workbench, window, cx| {
+            drop(workbench.execute_command("workbench.profiles.actions.manageProfiles", Vec::new(), window, cx));
+            let args = vec![crate::editor::uri_value("file", &settings), json!([super::super::modal_editor_group::MODAL_GROUP_POSITION, null])];
+            drop(workbench.execute_command("_workbench.open", args, window, cx));
+        })
+        .unwrap();
+    cx.run_until_parked();
+    handle
+        .read_with(&cx, |workbench, _| {
+            assert!(workbench.modal_group_open());
+            assert!(workbench.user_data_profiles.editor.open);
+        })
+        .unwrap();
+}

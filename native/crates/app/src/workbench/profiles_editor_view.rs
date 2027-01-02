@@ -32,6 +32,8 @@ const SIDEBAR_WIDTH: f32 = 268.;
 const ROW_HEIGHT: f32 = 22.;
 /// The hover group of a row of the Contents tree.
 const CONTENT_ROW: &str = "profile-content-row";
+/// The Contents rows' actions: one tab stop, Up and Down go from row to row.
+const CONTENTS_BAR: &str = "profile-contents";
 /// `ProfileResourceType` in the Contents tree order, with their titles.
 const RESOURCES: [(&str, fn() -> String); 6] = [
     ("settings", || crate::nls::localize_key(Some("vs/workbench/contrib/userDataProfile/browser/userDataProfilesEditor#settings"), "Settings").into_owned()),
@@ -118,7 +120,7 @@ impl Workbench {
             editor.open = true;
             editor.selected = current.as_ref().map(|profile| profile.id.clone());
             editor.name = InputBox::new(current.map(|profile| profile.name).unwrap_or_default());
-            editor.focus.get_or_insert_with(|| cx.focus_handle());
+            editor.focus.get_or_insert_with(|| cx.focus_handle().tab_stop(true));
             editor.name_focus.get_or_insert_with(|| cx.focus_handle());
         }
         self.focus_profiles_editor(window, cx);
@@ -132,7 +134,7 @@ impl Workbench {
 
     pub(super) fn profiles_editor_focused(&self, window: &Window) -> bool {
         let editor = &self.user_data_profiles.editor;
-        editor.open && [&editor.focus, &editor.name_focus].into_iter().flatten().any(|focus| focus.is_focused(window))
+        editor.open && ([&editor.focus, &editor.name_focus].into_iter().flatten().any(|focus| focus.is_focused(window)) || self.focused_action_bar(window) == Some(CONTENTS_BAR))
     }
 
     /// `EditorInput.dispose`: the editor closed in every group.
@@ -1113,20 +1115,25 @@ impl Workbench {
                 tree = tree.child(div().group(CONTENT_ROW).h(px(22.)).flex().items_center().pl(px(46.)).pr(px(10.)).child(div().flex_1().truncate().child(child)).child(action));
             }
         }
-        tree
+        self.action_bar(CONTENTS_BAR, true, tree, cx)
     }
 
-    /// userDataProfilesEditorModel.ts `openAction`, in the `.profile-resource-actions-container` the hovered row shows.
+    /// userDataProfilesEditorModel.ts `openAction`, in the `.profile-resource-actions-container` the hovered or focused
+    /// row shows.
     fn open_to_side_action(&self, name: &str, command: &str, args: Vec<Value>, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let title = crate::nls::localize_key(Some("vs/workbench/contrib/userDataProfile/browser/userDataProfilesEditorModel#open"), "Open to the Side").into_owned();
         let icon = crate::menus::CommandIcon::Codicon("go-to-file".into());
         let selector = format!("profile-open-{name}");
-        self.command_button_with_icon(command, Some(&icon), title.clone(), args, self.color("icon.foreground"), cx)
+        let key = args.first().map(Value::to_string).unwrap_or_default();
+        let button = self.command_button_with_icon(command, Some(&icon), title.clone(), args, self.color("icon.foreground"), cx);
+        // Transparent, not invisible: an invisible element is no tab stop.
+        self.action_bar_item(CONTENTS_BAR, &key, button, cx)
             .debug_selector(move || selector)
             .role(gpui::Role::Button)
             .aria_label(title)
-            .invisible()
-            .group_hover(CONTENT_ROW, |action| action.visible())
+            .opacity(0.)
+            .group_hover(CONTENT_ROW, |action| action.opacity(1.))
+            .focus(|action| action.opacity(1.))
     }
 
     fn profile_row_container(&self, label: String, value: impl IntoElement) -> impl IntoElement {

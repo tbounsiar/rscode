@@ -897,7 +897,7 @@ fn late_editor_and_update_lookups_cannot_restore_a_retired_gallery(cx: &mut gpui
     workbench.update_in(cx, |workbench, window, cx| {
         set_installed_toml(workbench, &fixture, "mirror", "1.0.0");
         workbench.extensions_viewlet.builtins = workbench.extensions_viewlet.installed.clone();
-        workbench.open_gallery_extension_editor("second.yaml".into(), window, cx);
+        workbench.open_gallery_extension_editor("second.yaml".into(), false, window, cx);
         workbench.check_for_updates(cx);
         workbench.write_stores(both(first, gallery()).as_array().unwrap().clone(), cx);
     });
@@ -912,6 +912,23 @@ fn late_editor_and_update_lookups_cannot_restore_a_retired_gallery(cx: &mut gpui
         assert!(workbench.outdated_extensions().is_empty());
     });
     assert!(installs(&fixture.messages).is_empty());
+}
+
+/// extensions.contribution.ts `extension.open`: `sideByside` holds for an extension the gallery lookup finds.
+#[gpui::test]
+fn a_looked_up_extension_opens_to_the_side(cx: &mut gpui::TestAppContext) {
+    let (mirror, _requests) = serve_logged_gallery(vec![("second.yaml".into(), gallery_entry("second.yaml", &[], &[]))]);
+    let (_fixture, workbench, cx) = workbench_on_stores("side-gallery", both(gallery(), mirror), cx);
+    let groups = workbench.update_in(cx, |workbench, window, cx| {
+        let groups = workbench.groups_in_grid_order().len();
+        drop(workbench.execute_command("extension.open", vec![json!("second.yaml"), json!(null), json!(true), json!(null), json!(true)], window, cx));
+        groups
+    });
+    cx.run_until_parked();
+    workbench.read_with(cx, |workbench, _| {
+        assert_eq!(workbench.extension_editors.len(), 1);
+        assert_eq!(workbench.groups_in_grid_order().len(), groups + 1);
+    });
 }
 
 #[gpui::test]
